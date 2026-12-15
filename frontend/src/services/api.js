@@ -36,7 +36,7 @@ api.interceptors.request.use(
       config._countedSlow = true;
       activeSlowCount += 1;
       notifySlowListeners();
-    }, 1500);
+    }, 5000);
     config._slowTimer = timer;
 
     return config;

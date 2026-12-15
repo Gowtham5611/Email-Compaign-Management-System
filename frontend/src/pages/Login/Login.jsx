@@ -4,6 +4,7 @@ import { Mail, Lock, LogIn, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useUi } from '../../context/UiContext';
 import AuthShell from '../../components/AuthShell';
+import { formatAuthError } from '../../utils/authError';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -25,13 +26,7 @@ export default function Login() {
       toast.success('Signed in successfully.');
       navigate('/dashboard');
     } catch (err) {
-      if (!err.response) {
-        setError('Could not reach the server. Wait a few seconds for cold startup and try again.');
-      } else if (err.response.status === 429) {
-        setError(err.response.data?.detail || 'Too many sign-in attempts. Please wait a minute and retry.');
-      } else {
-        setError(err.response.data?.detail || 'Sign in failed. Check your email and password.');
-      }
+      setError(formatAuthError(err).message);
     } finally {
       setLoading(false);
     }

@@ -4,13 +4,14 @@ import { Mail, Lock, User, UserPlus, AlertCircle, Eye, EyeOff } from 'lucide-rea
 import { useAuth } from '../../context/AuthContext';
 import { useUi } from '../../context/UiContext';
 import AuthShell from '../../components/AuthShell';
+import { formatAuthError } from '../../utils/authError';
 
 export default function Register() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const { registrationEnabled, toast } = useUi();
@@ -19,18 +20,14 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
-    setError('');
+    setError(null);
     setLoading(true);
     try {
       await register(name.trim(), email.trim(), password);
       toast.success('Account created! Welcome aboard.');
       navigate('/dashboard');
     } catch (err) {
-      if (!err.response) {
-        setError('Could not reach the server. Wait a few seconds and try again.');
-      } else {
-        setError(err.response.data?.detail || 'Registration failed. Try a different email.');
-      }
+      setError(formatAuthError(err));
     } finally {
       setLoading(false);
     }
@@ -51,7 +48,7 @@ export default function Register() {
             role="note"
             className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-300 text-sm"
           >
-            New account registration is currently disabled (<code className="font-mono">REGISTRATION_ENABLED=false</code>).
+            Registration is closed (<code className="font-mono">REGISTRATION_ENABLED=false</code>).
           </div>
         )}
 
@@ -61,7 +58,21 @@ export default function Register() {
             className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/20 dark:text-rose-400 flex items-start gap-3 text-sm"
           >
             <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
-            <span>{error}</span>
+            <span>
+              {error.message}
+              {error.showSignInLink && (
+                <>
+                  {' '}
+                  <Link
+                    to="/login"
+                    className="underline font-semibold hover:text-rose-900 dark:hover:text-rose-200"
+                  >
+                    Sign in instead
+                  </Link>
+                  .
+                </>
+              )}
+            </span>
           </div>
         )}
 

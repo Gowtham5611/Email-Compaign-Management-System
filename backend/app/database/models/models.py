@@ -153,3 +153,11 @@ class Attachment(Base):
 
     campaign = relationship("Campaign", back_populates="attachments")
 
+
+class AuthRateLimitAttempt(Base):
+    __tablename__ = "auth_rate_limit_attempts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    scope_key = Column(String(255), index=True, nullable=False)
+    created_at = Column(DateTime, index=True, default=datetime.utcnow, nullable=False)
+
