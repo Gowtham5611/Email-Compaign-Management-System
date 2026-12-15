@@ -8,13 +8,20 @@ from sqlalchemy import text
 
 from app.core.config import settings
 from app.core.logging_config import log_activity
-from app.database.database import engine, Base
+from app.core.security import migrate_plaintext_smtp_passwords
+from app.database.database import engine, Base, SessionLocal
 from app.api.routes import api_router
 
 
-# Create database tables if they do not already exist
+settings.validate_security_settings()
+
+# Create database tables if they do not already exist and migrate legacy plaintext SMTP secrets
 try:
     Base.metadata.create_all(bind=engine)
+    with SessionLocal() as db:
+        migrated_count = migrate_plaintext_smtp_passwords(db)
+        if migrated_count:
+            log_activity(f"Encrypted {migrated_count} legacy plaintext SMTP password record(s).")
 except Exception as exc:
     log_activity(f"Database initialization deferred or failed: {exc}", level="warning")
 

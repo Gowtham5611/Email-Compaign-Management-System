@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.logging_config import log_activity
+from app.core.security import decrypt_smtp_password
 from app.database.database import SessionLocal
 from app.database.models.models import (
     Campaign, CampaignRecipient, Template, SMTPSetting,
@@ -65,7 +66,7 @@ def process_campaign_execution(campaign_id: int):
                 "smtp_host": smtp_user_setting.smtp_host,
                 "smtp_port": smtp_user_setting.smtp_port,
                 "smtp_username": smtp_user_setting.smtp_username,
-                "smtp_password": smtp_user_setting.smtp_password,
+                "smtp_password": decrypt_smtp_password(smtp_user_setting.smtp_password),
                 "sender_name": smtp_user_setting.sender_name,
                 "use_tls": bool(smtp_user_setting.use_tls),
             }

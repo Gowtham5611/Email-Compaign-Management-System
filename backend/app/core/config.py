@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "Email Campaign Management System API"
     VERSION: str = "2.0.0"
     API_V1_STR: str = "/api"
+    ENVIRONMENT: str = "development"
 
     # Database
     DATABASE_URL: str = "sqlite:///./email_sender.db"
@@ -15,10 +16,16 @@ class Settings(BaseSettings):
     # Redis / Celery
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # JWT Security
+    # JWT Security & Encryption
     SECRET_KEY: str = "super-secret-key-change-in-production-32-bytes"
+    SMTP_ENCRYPTION_KEY: str = ""
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
+
+    # Auth Controls
+    REGISTRATION_ENABLED: bool = True
+    AUTH_RATE_LIMIT_MAX_ATTEMPTS: int = 10
+    AUTH_RATE_LIMIT_WINDOW_SECONDS: int = 60
 
     # SMTP Configuration Defaults
     SMTP_HOST: str = "smtp.gmail.com"
@@ -58,6 +65,43 @@ class Settings(BaseSettings):
         if isinstance(self.CORS_ORIGINS, str):
             return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
         return self.CORS_ORIGINS
+
+    @property
+    def is_production(self) -> bool:
+        return (
+            self.ENVIRONMENT.strip().lower() == "production"
+            or os.environ.get("VERCEL_ENV", "").strip().lower() == "production"
+        )
+
+    def validate_security_settings(self) -> None:
+        """Refuse weak default secrets or missing encryption key in production."""
+        if not self.is_production:
+            return
+        insecure_defaults = {
+            "",
+            "super-secret-key-change-in-production-32-bytes",
+            "change-this-super-secret-key-in-production-32-chars-min",
+            "secret",
+            "changeme",
+        }
+        secret = (self.SECRET_KEY or "").strip()
+        if secret in insecure_defaults or len(secret) < 32:
+            raise RuntimeError(
+                "A strong non-default SECRET_KEY (at least 32 characters) is required in production."
+            )
+        enc_key = (self.SMTP_ENCRYPTION_KEY or "").strip()
+        if not enc_key:
+            raise RuntimeError(
+                "SMTP_ENCRYPTION_KEY (Fernet key) environment variable is required in production."
+            )
+        from cryptography.fernet import Fernet
+
+        try:
+            Fernet(enc_key.encode("utf-8"))
+        except Exception as exc:
+            raise RuntimeError(
+                "SMTP_ENCRYPTION_KEY must be a valid URL-safe base64-encoded 32-byte Fernet key."
+            ) from exc
 
 def _resolve_writable_dir(configured_path: str, fallback_name: str) -> str:
     """Resolve a writable directory, falling back to OS temp dir on read-only filesystems."""

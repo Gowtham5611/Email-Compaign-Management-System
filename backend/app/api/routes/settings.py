@@ -4,6 +4,7 @@ from app.database.database import get_db
 from app.database.models.models import User, SMTPSetting
 from app.schemas.schemas import SMTPSettingCreate, SMTPSettingResponse
 from app.api.dependencies import get_current_user
+from app.core.security import decrypt_smtp_password, encrypt_smtp_password
 from app.services.email_service import EmailService
 
 router = APIRouter(prefix="/settings", tags=["Settings"])
@@ -54,8 +55,8 @@ def save_settings(
             sender_name=setting_in.sender_name,
             use_tls=1 if setting_in.use_tls else 0
         )
-        if setting_in.smtp_password:
-            setting.smtp_password = setting_in.smtp_password
+        if setting_in.smtp_password and setting_in.smtp_password.strip():
+            setting.smtp_password = encrypt_smtp_password(setting_in.smtp_password.strip())
         db.add(setting)
     else:
         setting.smtp_host = setting_in.smtp_host
@@ -66,7 +67,7 @@ def save_settings(
         
         # Only update password if provided
         if setting_in.smtp_password and setting_in.smtp_password.strip():
-            setting.smtp_password = setting_in.smtp_password
+            setting.smtp_password = encrypt_smtp_password(setting_in.smtp_password.strip())
 
     db.commit()
     db.refresh(setting)
@@ -94,7 +95,10 @@ def test_smtp_connection(
         # Check if saved in DB
         setting = db.query(SMTPSetting).filter(SMTPSetting.user_id == current_user.id).first()
         if setting and setting.smtp_password:
-            password = setting.smtp_password
+            try:
+                password = decrypt_smtp_password(setting.smtp_password)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc))
 
     smtp_cfg = {
         "smtp_host": setting_in.smtp_host,
