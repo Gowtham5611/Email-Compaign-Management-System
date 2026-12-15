@@ -140,9 +140,11 @@ export default function Settings() {
         <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 dark:bg-amber-500/10 dark:border-amber-500/20 flex items-start gap-3 text-xs text-amber-900 dark:text-amber-200">
           <FlaskConical className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1">
-            <p className="font-semibold">Demo Mode Enabled (`DEMO_MODE=true`)</p>
+            <p className="font-semibold">
+              Demo Mode Enabled (<code className="font-mono">DEMO_MODE=true</code>)
+            </p>
             <p className="leading-relaxed">
-              SMTP checks and campaign sends are simulated without connecting to Gmail or any SMTP server. For real delivery from cloud/serverless hosts, switch to an HTTPS email API (Resend, SendGrid, Postmark, or Mailgun) or set `DEMO_MODE=false` on an environment allowing outbound ports 465/587.
+              SMTP checks and campaign sends are simulated without connecting to Gmail or any SMTP server. For real delivery from cloud/serverless hosts, switch to an HTTPS email API (Resend, SendGrid, Postmark, or Mailgun) or set <code className="font-mono">DEMO_MODE=false</code> on an environment allowing outbound ports 465/587.
             </p>
           </div>
         </div>

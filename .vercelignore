@@ -15,6 +15,7 @@ frontend/dist/
 build/
 dist/
 legacy/
+docs/
 logs/*
 !logs/.gitkeep
 uploads/*

@@ -51,7 +51,7 @@ export default function Register() {
             role="note"
             className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 dark:bg-amber-500/10 dark:border-amber-500/20 dark:text-amber-300 text-sm"
           >
-            New account registration is currently disabled (`REGISTRATION_ENABLED=false`).
+            New account registration is currently disabled (<code className="font-mono">REGISTRATION_ENABLED=false</code>).
           </div>
         )}
 
