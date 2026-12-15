@@ -231,6 +231,8 @@ def recover_interrupted_campaigns(
             cr.status = RecipientStatus.FAILED
             cr.error_message = "Interrupted by server restart before delivery completed."
 
+        db.flush()
+
         campaign.successful_count = db.query(CampaignRecipient).filter(
             CampaignRecipient.campaign_id == campaign.id,
             CampaignRecipient.status == RecipientStatus.SENT,
