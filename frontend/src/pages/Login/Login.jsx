@@ -1,107 +1,147 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Mail, Lock, LogIn, AlertCircle } from 'lucide-react';
+import { Mail, Lock, LogIn, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useUi } from '../../context/UiContext';
+import AuthShell from '../../components/AuthShell';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
+  const { registrationEnabled, toast } = useUi();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
     setLoading(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
+      toast.success('Signed in successfully.');
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Login failed. Please check credentials.');
+      if (!err.response) {
+        setError('Could not reach the server. Wait a few seconds for cold startup and try again.');
+      } else if (err.response.status === 429) {
+        setError(err.response.data?.detail || 'Too many sign-in attempts. Please wait a minute and retry.');
+      } else {
+        setError(err.response.data?.detail || 'Sign in failed. Check your email and password.');
+      }
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 p-4">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl">
-        <div className="text-center mb-8">
-          <div className="w-12 h-12 rounded-xl bg-sky-600 flex items-center justify-center text-white mx-auto mb-4 shadow-lg shadow-sky-600/30">
-            <Mail className="w-6 h-6" />
-          </div>
-          <h2 className="text-2xl font-bold text-slate-100">Welcome Back</h2>
-          <p className="text-sm text-slate-400 mt-1">Sign in to Email Campaign Management System</p>
+    <AuthShell>
+      <div className="w-full max-w-md mx-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
+        <div className="mb-6">
+          <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">Welcome back</h2>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+            Sign in to manage templates, recipients, and campaigns
+          </p>
         </div>
 
         {error && (
-          <div className="mb-6 p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center gap-3 text-rose-400 text-sm">
-            <AlertCircle className="w-5 h-5 shrink-0" />
+          <div
+            role="alert"
+            className="mb-5 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 dark:bg-rose-500/10 dark:border-rose-500/20 dark:text-rose-400 flex items-start gap-3 text-sm"
+          >
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+            <label
+              htmlFor="login-email"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Email Address
             </label>
             <div className="relative">
-              <Mail className="w-5 h-5 text-slate-500 absolute left-3.5 top-3" />
+              <Mail className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-3.5 top-3" aria-hidden="true" />
               <input
+                id="login-email"
                 type="email"
                 required
+                autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@company.com"
-                className="w-full pl-11 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 text-sm focus:outline-none focus:border-sky-500 transition-colors"
+                className="min-h-[44px] w-full pl-11 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 text-sm focus:border-sky-500 transition-colors"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+            <label
+              htmlFor="login-password"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5"
+            >
               Password
             </label>
             <div className="relative">
-              <Lock className="w-5 h-5 text-slate-500 absolute left-3.5 top-3" />
+              <Lock className="w-5 h-5 text-slate-400 dark:text-slate-500 absolute left-3.5 top-3" aria-hidden="true" />
               <input
-                type="password"
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
                 required
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full pl-11 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 text-sm focus:outline-none focus:border-sky-500 transition-colors"
+                placeholder="Enter your password"
+                className="min-h-[44px] w-full pl-11 pr-12 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl text-slate-900 dark:text-slate-100 text-sm focus:border-sky-500 transition-colors"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="min-w-[44px] min-h-[44px] absolute right-0 top-0 flex items-center justify-center text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 rounded-r-xl"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
             </div>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-xl transition-all shadow-lg shadow-sky-600/30 flex items-center justify-center gap-2 disabled:opacity-50"
+            className="min-h-[44px] w-full py-3 bg-sky-600 hover:bg-sky-500 text-white font-semibold rounded-xl transition-colors shadow-lg shadow-sky-600/25 flex items-center justify-center gap-2 disabled:opacity-50"
           >
             {loading ? (
-              <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+              <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
             ) : (
               <>
-                <LogIn className="w-5 h-5" />
-                Sign In
+                <LogIn className="w-5 h-5" aria-hidden="true" />
+                <span>Sign In</span>
               </>
             )}
           </button>
         </form>
 
-        <p className="text-center text-xs text-slate-400 mt-6">
-          Don't have an account?{' '}
-          <Link to="/register" className="text-sky-400 hover:underline font-semibold">
-            Create account
-          </Link>
-        </p>
+        {registrationEnabled ? (
+          <p className="text-center text-xs text-slate-600 dark:text-slate-400 mt-6">
+            New to the platform?{' '}
+            <Link
+              to="/register"
+              className="text-sky-600 dark:text-sky-400 hover:underline font-semibold inline-flex items-center min-h-[44px]"
+            >
+              Create an account
+            </Link>
+          </p>
+        ) : (
+          <p className="text-center text-xs text-slate-500 dark:text-slate-400 mt-6">
+            Public registration is disabled by the administrator.
+          </p>
+        )}
       </div>
-    </div>
+    </AuthShell>
   );
 }
-
