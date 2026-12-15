@@ -1,6 +1,9 @@
+import os
 import threading
 import time
 from datetime import datetime
+from typing import Any, Optional
+import redis
 from celery import Celery
 from sqlalchemy.orm import Session
 
@@ -64,6 +67,7 @@ def process_campaign_execution(campaign_id: int):
                 "smtp_username": smtp_user_setting.smtp_username,
                 "smtp_password": smtp_user_setting.smtp_password,
                 "sender_name": smtp_user_setting.sender_name,
+                "use_tls": bool(smtp_user_setting.use_tls),
             }
 
         recipients = db.query(CampaignRecipient).filter(
@@ -155,16 +159,39 @@ def process_campaign_execution(campaign_id: int):
 def celery_execute_campaign(campaign_id: int):
     process_campaign_execution(campaign_id)
 
-def dispatch_campaign_task(campaign_id: int):
-    """
-    Attempts to dispatch task to Celery queue, with fallback to background thread
-    if Redis / Celery worker is unavailable.
-    """
+def _is_redis_available() -> bool:
+    """Fast connectivity check so serverless requests never block on an unreachable Redis broker."""
+    redis_url = (settings.REDIS_URL or "").strip()
+    if not redis_url:
+        return False
+    is_vercel = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+    if is_vercel and ("localhost" in redis_url or "127.0.0.1" in redis_url):
+        return False
     try:
-        celery_execute_campaign.delay(campaign_id)
-        log_activity(f"Dispatched campaign #{campaign_id} to Celery queue.")
-    except Exception as err:
-        log_activity(f"Celery queue unavailable ({err}). Falling back to threaded background worker for campaign #{campaign_id}.")
+        client = redis.Redis.from_url(redis_url, socket_connect_timeout=1, socket_timeout=1)
+        return bool(client.ping())
+    except Exception:
+        return False
+
+
+def dispatch_campaign_task(campaign_id: int, background_tasks: Optional[Any] = None):
+    """
+    Dispatches task to Celery queue if Redis is reachable, otherwise uses FastAPI
+    BackgroundTasks (keeps ASGI/Fluid Compute alive) or a daemon thread fallback.
+    """
+    if _is_redis_available():
+        try:
+            celery_execute_campaign.delay(campaign_id)
+            log_activity(f"Dispatched campaign #{campaign_id} to Celery queue.")
+            return
+        except Exception as err:
+            log_activity(f"Celery dispatch failed ({err}). Falling back to in-process background worker for campaign #{campaign_id}.")
+
+    if background_tasks is not None:
+        background_tasks.add_task(process_campaign_execution, campaign_id)
+        log_activity(f"Scheduled campaign #{campaign_id} via FastAPI BackgroundTasks.")
+    else:
         t = threading.Thread(target=process_campaign_execution, args=(campaign_id,), daemon=True)
         t.start()
+        log_activity(f"Started threaded background worker for campaign #{campaign_id}.")
 

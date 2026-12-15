@@ -2,7 +2,7 @@ import os
 import uuid
 import json
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
 from app.database.database import get_db
 from app.database.models.models import User, Campaign, CampaignRecipient, CampaignStatus
@@ -78,7 +78,12 @@ def get_campaign(id: int, db: Session = Depends(get_db), current_user: User = De
     return campaign
 
 @router.post("/{id}/send", response_model=CampaignResponse)
-def send_campaign(id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def send_campaign(
+    id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     campaign = db.query(Campaign).filter(Campaign.id == id, Campaign.user_id == current_user.id).first()
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -94,7 +99,7 @@ def send_campaign(id: int, db: Session = Depends(get_db), current_user: User = D
     db.refresh(campaign)
 
     # Trigger background worker asynchronously without blocking HTTP response
-    dispatch_campaign_task(campaign.id)
+    dispatch_campaign_task(campaign.id, background_tasks=background_tasks)
 
     return campaign
 

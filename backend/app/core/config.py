@@ -1,6 +1,7 @@
 import os
+import tempfile
 from typing import List, Union
-from pydantic import AnyHttpUrl, validator
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -41,14 +42,41 @@ class Settings(BaseSettings):
         extra="ignore"
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_empty_env_values(cls, data: object) -> object:
+        """Ignore blank env var overrides so typed defaults apply cleanly."""
+        if isinstance(data, dict):
+            return {
+                k: v
+                for k, v in data.items()
+                if not (isinstance(v, str) and v.strip() == "")
+            }
+        return data
+
     def get_cors_origins(self) -> List[str]:
         if isinstance(self.CORS_ORIGINS, str):
             return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
         return self.CORS_ORIGINS
 
+def _resolve_writable_dir(configured_path: str, fallback_name: str) -> str:
+    """Resolve a writable directory, falling back to OS temp dir on read-only filesystems."""
+    is_vercel = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+    temp_fallback = os.path.join(tempfile.gettempdir(), fallback_name)
+    candidate = temp_fallback if (is_vercel and not os.path.isabs(configured_path)) else configured_path
+    try:
+        os.makedirs(candidate, exist_ok=True)
+        return candidate
+    except OSError:
+        os.makedirs(temp_fallback, exist_ok=True)
+        return temp_fallback
+
+
 settings = Settings()
 
-# Ensure required directories exist
-os.makedirs(settings.UPLOAD_DIR, exist_ok=True)
-os.makedirs(settings.LOG_DIR, exist_ok=True)
+# Ensure required directories exist (safe on read-only serverless filesystems)
+settings.UPLOAD_DIR = _resolve_writable_dir(settings.UPLOAD_DIR, "uploads")
+settings.LOG_DIR = _resolve_writable_dir(settings.LOG_DIR, "logs")
+if (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) and settings.DATABASE_URL == "sqlite:///./email_sender.db":
+    settings.DATABASE_URL = f"sqlite:///{os.path.join(tempfile.gettempdir(), 'email_sender.db')}"
 

@@ -100,7 +100,8 @@ def test_smtp_connection(
         "smtp_host": setting_in.smtp_host,
         "smtp_port": setting_in.smtp_port,
         "smtp_username": setting_in.smtp_username,
-        "smtp_password": password
+        "smtp_password": password,
+        "use_tls": setting_in.use_tls,
     }
 
     success, message = EmailService.test_smtp_connection(smtp_cfg)

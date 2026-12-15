@@ -5,13 +5,16 @@ from app.core.config import settings
 
 LOG_FILE = os.path.join(settings.LOG_DIR, "activity_log.txt")
 
+_handlers = [logging.StreamHandler()]
+try:
+    _handlers.insert(0, logging.FileHandler(LOG_FILE, encoding="utf-8"))
+except OSError:
+    pass
+
 logging.basicConfig(
     level=logging.INFO,
     format="[%(asctime)s] [%(levelname)s] %(name)s: %(message)s",
-    handlers=[
-        logging.FileHandler(LOG_FILE, encoding="utf-8"),
-        logging.StreamHandler()
-    ]
+    handlers=_handlers,
 )
 
 logger = logging.getLogger("email_sender")
