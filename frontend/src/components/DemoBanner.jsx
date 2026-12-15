@@ -31,7 +31,7 @@ export function ServerWakingBanner() {
     >
       <div className="max-w-7xl mx-auto flex items-center justify-center gap-2 font-medium">
         <Loader2 className="w-4 h-4 shrink-0 animate-spin text-sky-600 dark:text-sky-400" aria-hidden="true" />
-        <span>Waking up server — first response after inactivity may take a few seconds...</span>
+        <span>The server may be waking up — first response after inactivity can take a few seconds...</span>
       </div>
     </div>
   );
