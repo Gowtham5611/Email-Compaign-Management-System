@@ -55,7 +55,7 @@ class SMTPSetting(Base):
     smtp_host = Column(String(255), default="smtp.gmail.com")
     smtp_port = Column(Integer, default=465)
     smtp_username = Column(String(255), nullable=True)
-    smtp_password = Column(String(255), nullable=True)
+    smtp_password = Column(Text, nullable=True)
     sender_name = Column(String(255), default="Email Campaign Management System")
     use_tls = Column(Integer, default=1) # 1 for True, 0 for False
     created_at = Column(DateTime, default=datetime.utcnow)

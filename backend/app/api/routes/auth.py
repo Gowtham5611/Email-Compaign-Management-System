@@ -1,6 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
+from app.core.config import settings
+from app.core.rate_limit import auth_rate_limiter, get_client_ip
 from app.database.database import get_db
 from app.database.models.models import User
 from app.schemas.schemas import UserCreate, UserResponse, Token, UserLogin
@@ -10,7 +12,20 @@ from app.api.dependencies import get_current_user
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 @router.post("/register", response_model=Token, status_code=status.HTTP_201_CREATED)
-def register(user_in: UserCreate, db: Session = Depends(get_db)):
+def register(user_in: UserCreate, request: Request, db: Session = Depends(get_db)):
+    if not settings.REGISTRATION_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="New account registration is currently disabled."
+        )
+
+    client_ip = get_client_ip(request)
+    auth_rate_limiter.check(
+        f"register:{client_ip}",
+        settings.AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+        settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+    )
+
     existing = db.query(User).filter(User.email == user_in.email.lower()).first()
     if existing:
         raise HTTPException(
@@ -35,7 +50,13 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
     }
 
 @router.post("/login", response_model=Token)
-def login(user_in: UserLogin, db: Session = Depends(get_db)):
+def login(user_in: UserLogin, request: Request, db: Session = Depends(get_db)):
+    client_ip = get_client_ip(request)
+    auth_rate_limiter.check(
+        f"login:{client_ip}:{user_in.email.lower()}",
+        settings.AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+        settings.AUTH_RATE_LIMIT_WINDOW_SECONDS,
+    )
     user = db.query(User).filter(User.email == user_in.email.lower()).first()
     if not user or not verify_password(user_in.password, user.password_hash):
         raise HTTPException(

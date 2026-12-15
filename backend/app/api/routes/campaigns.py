@@ -2,7 +2,7 @@ import os
 import uuid
 import json
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session
 from app.database.database import get_db
 from app.database.models.models import User, Campaign, CampaignRecipient, CampaignStatus
@@ -11,13 +11,14 @@ from app.schemas.schemas import (
 )
 from app.api.dependencies import get_current_user
 from app.services.campaign_service import CampaignService
-from app.workers.email_worker import dispatch_campaign_task
+from app.workers.email_worker import dispatch_campaign_task, recover_interrupted_campaigns
 from app.core.config import settings
 
 router = APIRouter(prefix="/campaigns", tags=["Campaigns"])
 
 @router.get("", response_model=List[CampaignResponse])
 def list_campaigns(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    recover_interrupted_campaigns(db, mark_all_in_flight=False)
     return db.query(Campaign).filter(Campaign.user_id == current_user.id).order_by(Campaign.id.desc()).all()
 
 @router.post("", response_model=CampaignResponse, status_code=status.HTTP_201_CREATED)
@@ -78,7 +79,12 @@ def get_campaign(id: int, db: Session = Depends(get_db), current_user: User = De
     return campaign
 
 @router.post("/{id}/send", response_model=CampaignResponse)
-def send_campaign(id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def send_campaign(
+    id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     campaign = db.query(Campaign).filter(Campaign.id == id, Campaign.user_id == current_user.id).first()
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
@@ -93,8 +99,9 @@ def send_campaign(id: int, db: Session = Depends(get_db), current_user: User = D
     db.commit()
     db.refresh(campaign)
 
-    # Trigger background worker asynchronously without blocking HTTP response
-    dispatch_campaign_task(campaign.id)
+    # Trigger background/serverless worker and refresh response state
+    dispatch_campaign_task(campaign.id, background_tasks=background_tasks)
+    db.refresh(campaign)
 
     return campaign
 
@@ -109,6 +116,7 @@ def cancel_campaign(id: int, db: Session = Depends(get_db), current_user: User =
 
 @router.get("/{id}/progress", response_model=CampaignProgressResponse)
 def get_campaign_progress(id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    recover_interrupted_campaigns(db, mark_all_in_flight=False)
     campaign = db.query(Campaign).filter(Campaign.id == id, Campaign.user_id == current_user.id).first()
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")

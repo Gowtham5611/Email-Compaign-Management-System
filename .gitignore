@@ -31,6 +31,10 @@ wheels/
 .installed.cfg
 *.egg
 email_sender.db
+*.db
+*.sqlite
+*.sqlite3
+.vercel/
 
 # Node / React
 node_modules/
