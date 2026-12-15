@@ -10,18 +10,20 @@ from app.core.config import settings
 from app.core.logging_config import log_activity
 from app.core.security import migrate_plaintext_smtp_passwords
 from app.database.database import engine, Base, SessionLocal
+from app.workers.email_worker import recover_interrupted_campaigns
 from app.api.routes import api_router
 
 
-settings.validate_security_settings()
+settings.validate_runtime_settings()
 
-# Create database tables if they do not already exist and migrate legacy plaintext SMTP secrets
+# Create database tables, encrypt legacy plaintext SMTP rows, and recover interrupted campaigns
 try:
     Base.metadata.create_all(bind=engine)
     with SessionLocal() as db:
         migrated_count = migrate_plaintext_smtp_passwords(db)
         if migrated_count:
             log_activity(f"Encrypted {migrated_count} legacy plaintext SMTP password record(s).")
+        recover_interrupted_campaigns(db, mark_all_in_flight=True)
 except Exception as exc:
     log_activity(f"Database initialization deferred or failed: {exc}", level="warning")
 
@@ -80,6 +82,25 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(api_router)
 
 
+def _database_backend_name() -> str:
+    url = (settings.DATABASE_URL or "").strip().lower()
+    if url.startswith("postgres"):
+        return "postgresql"
+    if url.startswith("sqlite"):
+        return "sqlite"
+    return "unknown"
+
+
+@app.get("/api/config", tags=["Health"])
+def get_public_config():
+    return {
+        "demo_mode": settings.DEMO_MODE,
+        "registration_enabled": settings.REGISTRATION_ENABLED,
+        "environment": settings.ENVIRONMENT,
+        "database_backend": _database_backend_name(),
+    }
+
+
 # Health check (exposed at both /health and /api/health for Vercel rewrites)
 @app.get("/health", tags=["Health"])
 @app.get("/api/health", tags=["Health"])
@@ -109,7 +130,11 @@ def health_check():
         "status": "online" if db_status == "healthy" else "degraded",
         "version": settings.VERSION,
         "database": db_status,
+        "database_backend": _database_backend_name(),
         "redis_worker_queue": redis_status,
+        "demo_mode": settings.DEMO_MODE,
+        "registration_enabled": settings.REGISTRATION_ENABLED,
+        "environment": settings.ENVIRONMENT,
     }
 
 

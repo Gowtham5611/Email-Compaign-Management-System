@@ -117,6 +117,11 @@ class EmailService:
         if not recipient_email or "@" not in recipient_email:
             return False, log_activity("ERROR: Empty or invalid recipient email address", level="error"), 0
 
+        if settings.DEMO_MODE:
+            sim_msg = f"[DEMO MODE] Simulated email delivery to {recipient_email} (no SMTP connection opened)"
+            log_activity(sim_msg)
+            return True, sim_msg, 1
+
         # Load SMTP settings (user override or global env settings)
         host = (smtp_config.get("smtp_host") if smtp_config and smtp_config.get("smtp_host") else settings.SMTP_HOST).strip()
         port = int(smtp_config.get("smtp_port") if smtp_config and smtp_config.get("smtp_port") else settings.SMTP_PORT)
@@ -195,6 +200,9 @@ class EmailService:
         """
         Verify SMTP credentials and server connectivity.
         """
+        if settings.DEMO_MODE:
+            log_activity("[DEMO MODE] Simulated SMTP connection test without contacting mail server.")
+            return True, "Demo mode is active — SMTP check simulated (no real emails or SMTP connections are made)."
         host = (smtp_config.get("smtp_host") or "smtp.gmail.com").strip()
         port = int(smtp_config.get("smtp_port") or 465)
         username = (smtp_config.get("smtp_username") or "").strip()

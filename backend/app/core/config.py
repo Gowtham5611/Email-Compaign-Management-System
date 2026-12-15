@@ -22,10 +22,11 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours
 
-    # Auth Controls
+    # Auth & Demo Controls
     REGISTRATION_ENABLED: bool = True
     AUTH_RATE_LIMIT_MAX_ATTEMPTS: int = 10
     AUTH_RATE_LIMIT_WINDOW_SECONDS: int = 60
+    DEMO_MODE: bool = False
 
     # SMTP Configuration Defaults
     SMTP_HOST: str = "smtp.gmail.com"
@@ -103,6 +104,22 @@ class Settings(BaseSettings):
                 "SMTP_ENCRYPTION_KEY must be a valid URL-safe base64-encoded 32-byte Fernet key."
             ) from exc
 
+    def validate_database_settings(self) -> None:
+        """Require a persistent non-SQLite database URL in production."""
+        if not self.is_production:
+            return
+        db_url = (self.DATABASE_URL or "").strip()
+        if not db_url or db_url.lower().startswith("sqlite"):
+            raise RuntimeError(
+                "A persistent PostgreSQL DATABASE_URL (for example Neon) is required in production. "
+                "SQLite and /tmp databases are not allowed in production."
+            )
+
+    def validate_runtime_settings(self) -> None:
+        """Validate all required production security and database settings at startup."""
+        self.validate_security_settings()
+        self.validate_database_settings()
+
 def _resolve_writable_dir(configured_path: str, fallback_name: str) -> str:
     """Resolve a writable directory, falling back to OS temp dir on read-only filesystems."""
     is_vercel = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
@@ -121,6 +138,10 @@ settings = Settings()
 # Ensure required directories exist (safe on read-only serverless filesystems)
 settings.UPLOAD_DIR = _resolve_writable_dir(settings.UPLOAD_DIR, "uploads")
 settings.LOG_DIR = _resolve_writable_dir(settings.LOG_DIR, "logs")
-if (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV")) and settings.DATABASE_URL == "sqlite:///./email_sender.db":
+if (
+    (os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+    and not settings.is_production
+    and settings.DATABASE_URL == "sqlite:///./email_sender.db"
+):
     settings.DATABASE_URL = f"sqlite:///{os.path.join(tempfile.gettempdir(), 'email_sender.db')}"
 
