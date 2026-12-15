@@ -86,14 +86,22 @@ class Settings(BaseSettings):
             "changeme",
         }
         secret = (self.SECRET_KEY or "").strip()
-        if secret in insecure_defaults or len(secret) < 32:
+        if not secret:
             raise RuntimeError(
-                "A strong non-default SECRET_KEY (at least 32 characters) is required in production."
+                "SECRET_KEY missing: a strong SECRET_KEY (at least 32 characters) is required in production."
+            )
+        if secret in insecure_defaults:
+            raise RuntimeError(
+                "SECRET_KEY uses insecure default: set a unique SECRET_KEY (at least 32 characters) in production."
+            )
+        if len(secret) < 32:
+            raise RuntimeError(
+                "SECRET_KEY too short: SECRET_KEY must be at least 32 characters in production."
             )
         enc_key = (self.SMTP_ENCRYPTION_KEY or "").strip()
         if not enc_key:
             raise RuntimeError(
-                "SMTP_ENCRYPTION_KEY (Fernet key) environment variable is required in production."
+                "SMTP_ENCRYPTION_KEY missing: a Fernet encryption key environment variable is required in production."
             )
         from cryptography.fernet import Fernet
 
@@ -101,7 +109,7 @@ class Settings(BaseSettings):
             Fernet(enc_key.encode("utf-8"))
         except Exception as exc:
             raise RuntimeError(
-                "SMTP_ENCRYPTION_KEY must be a valid URL-safe base64-encoded 32-byte Fernet key."
+                "SMTP_ENCRYPTION_KEY invalid: must be a valid URL-safe base64-encoded 32-byte Fernet key."
             ) from exc
 
     def validate_database_settings(self) -> None:
@@ -109,10 +117,15 @@ class Settings(BaseSettings):
         if not self.is_production:
             return
         db_url = (self.DATABASE_URL or "").strip()
-        if not db_url or db_url.lower().startswith("sqlite"):
+        env_db_url = (os.environ.get("DATABASE_URL") or "").strip()
+        if not db_url or (not env_db_url and db_url.lower().startswith("sqlite")):
             raise RuntimeError(
-                "A persistent PostgreSQL DATABASE_URL (for example Neon) is required in production. "
-                "SQLite and /tmp databases are not allowed in production."
+                "DATABASE_URL missing: a persistent PostgreSQL DATABASE_URL (for example Neon) is required in production."
+            )
+        if db_url.lower().startswith("sqlite"):
+            raise RuntimeError(
+                "DATABASE_URL uses SQLite: SQLite and /tmp databases are not allowed in production; "
+                "set a persistent PostgreSQL DATABASE_URL."
             )
 
     def validate_runtime_settings(self) -> None:
